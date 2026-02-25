@@ -1,0 +1,6 @@
+rootUser: minioadmin
+rootPassword: minioadmin
+defaultBuckets: "bronze,silver,gold,audit"
+persistence:
+  enabled: true
+  size: 10Gi

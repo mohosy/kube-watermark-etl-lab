@@ -1,0 +1,114 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: postgres
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: etl-postgres-auth
+  namespace: postgres
+type: Opaque
+stringData:
+  username: etl_user
+  password: etl_password
+  database: etl
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: etl-postgres-init
+  namespace: postgres
+data:
+  init.sql: |
+    CREATE TABLE IF NOT EXISTS window_quality_summary (
+      batch_id TEXT NOT NULL,
+      window_minute TEXT NOT NULL,
+      session_count INTEGER NOT NULL,
+      avg_signal_mv DOUBLE PRECISION NOT NULL,
+      max_vibration_mm DOUBLE PRECISION NOT NULL,
+      anomaly_events INTEGER NOT NULL,
+      late_events INTEGER NOT NULL,
+      quality_status TEXT NOT NULL,
+      loaded_at_utc TIMESTAMPTZ NOT NULL,
+      PRIMARY KEY (batch_id, window_minute)
+    );
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: etl-postgres-pvc
+  namespace: postgres
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: etl-postgres
+  namespace: postgres
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: etl-postgres
+  template:
+    metadata:
+      labels:
+        app: etl-postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16.6
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: etl-postgres-auth
+                  key: username
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: etl-postgres-auth
+                  key: password
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: etl-postgres-auth
+                  key: database
+          ports:
+            - containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U etl_user -d etl"]
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          volumeMounts:
+            - name: pgdata
+              mountPath: /var/lib/postgresql/data
+            - name: init-sql
+              mountPath: /docker-entrypoint-initdb.d
+      volumes:
+        - name: pgdata
+          persistentVolumeClaim:
+            claimName: etl-postgres-pvc
+        - name: init-sql
+          configMap:
+            name: etl-postgres-init
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: etl-postgres
+  namespace: postgres
+spec:
+  selector:
+    app: etl-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432

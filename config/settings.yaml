@@ -1,0 +1,12 @@
+storage_backend: local
+local_data_dir: .data
+minio_endpoint: http://localhost:9000
+minio_access_key: minioadmin
+minio_secret_key: minioadmin
+minio_region: us-east-1
+minio_secure: false
+bronze_bucket: bronze
+silver_bucket: silver
+gold_bucket: gold
+audit_bucket: audit
+postgres_dsn: ""

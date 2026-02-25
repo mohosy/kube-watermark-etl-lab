@@ -1,0 +1,41 @@
+apiVersion: sparkoperator.k8s.io/v1beta2
+kind: SparkApplication
+metadata:
+  name: reconcile-transform-{{ dag_run.run_id | replace(':', '-') }}
+  namespace: spark
+spec:
+  type: Python
+  pythonVersion: "3"
+  mode: cluster
+  image: bitnami/spark:3.5.1
+  imagePullPolicy: IfNotPresent
+  mainApplicationFile: "https://raw.githubusercontent.com/mohosy/kube-watermark-etl-lab/main/src/etl/spark_window_job.py"
+  sparkVersion: "3.5.1"
+  restartPolicy:
+    type: Never
+  driver:
+    cores: 1
+    memory: 1g
+    serviceAccount: spark
+  executor:
+    cores: 1
+    instances: 2
+    memory: 1g
+  arguments:
+    - --input
+    - s3a://bronze/date={{ ds }}/run_id={{ dag_run.run_id | replace(':', '_') }}/packets.jsonl
+    - --output
+    - s3a://silver/date={{ ds }}/run_id={{ dag_run.run_id | replace(':', '_') }}/reconciled.parquet
+    - --batch-id
+    - {{ dag_run.run_id | replace(':', '_') }}
+    - --watermark-minutes
+    - {{ dag_run.conf.get('watermark_minutes', 5) }}
+    - --include-late
+  sparkConf:
+    spark.kubernetes.file.upload.path: /tmp
+    spark.hadoop.fs.s3a.endpoint: http://minio.minio.svc.cluster.local:9000
+    spark.hadoop.fs.s3a.path.style.access: "true"
+    spark.hadoop.fs.s3a.connection.ssl.enabled: "false"
+    spark.hadoop.fs.s3a.aws.credentials.provider: org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider
+    spark.hadoop.fs.s3a.access.key: minioadmin
+    spark.hadoop.fs.s3a.secret.key: minioadmin

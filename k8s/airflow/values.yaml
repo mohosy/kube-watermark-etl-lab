@@ -1,0 +1,52 @@
+executor: LocalExecutor
+
+airflow:
+  extraPipPackages:
+    - apache-airflow-providers-cncf-kubernetes==10.3.1
+
+createUserJob:
+  useHelmHooks: false
+
+migrateDatabaseJob:
+  useHelmHooks: false
+
+dags:
+  gitSync:
+    enabled: true
+    repo: https://github.com/mohosy/kube-watermark-etl-lab.git
+    branch: main
+    rev: HEAD
+    depth: 1
+    wait: 20
+
+logs:
+  persistence:
+    enabled: true
+    size: 5Gi
+
+env:
+  - name: STORAGE_BACKEND
+    value: minio
+  - name: MINIO_ENDPOINT
+    value: http://minio.minio.svc.cluster.local:9000
+  - name: MINIO_ACCESS_KEY
+    valueFrom:
+      secretKeyRef:
+        name: pipeline-secrets
+        key: minio-access-key
+  - name: MINIO_SECRET_KEY
+    valueFrom:
+      secretKeyRef:
+        name: pipeline-secrets
+        key: minio-secret-key
+  - name: MINIO_SECURE
+    value: "false"
+  - name: POSTGRES_DSN
+    valueFrom:
+      secretKeyRef:
+        name: pipeline-secrets
+        key: postgres-dsn
+  - name: USE_SPARK_K8S
+    value: "false"
+  - name: SPARK_NAMESPACE
+    value: spark
